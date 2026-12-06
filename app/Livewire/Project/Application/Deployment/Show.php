@@ -310,6 +310,7 @@ class Show extends Component
         return EnvironmentVariable::logRedactionSecretsFor(
             $this->application,
             includePreview: (int) $this->application_deployment_queue->pull_request_id !== 0,
+            pullRequestId: (int) $this->application_deployment_queue->pull_request_id,
         );
     }
 

@@ -37,6 +37,7 @@ trait ExecuteRemoteCommand
                 $this->application ?? null,
                 isset($this->pull_request_id) && $this->pull_request_id !== 0,
                 resolveRemoteSecrets: false,
+                pullRequestId: $this->pull_request_id ?? 0,
             );
         } catch (\Throwable) {
             return REDACTED;
