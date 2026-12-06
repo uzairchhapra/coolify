@@ -512,7 +512,7 @@ class EnvironmentVariable extends BaseModel
     public function valueForDeployment(int $pullRequestId): ?string
     {
         $value = $this->value;
-        if ($pullRequestId <= 0 || ! $this->is_preview || $value === null) {
+        if ($pullRequestId <= 0 || ! $this->is_preview || $this->is_literal || $value === null) {
             return $value;
         }
 

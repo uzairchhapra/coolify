@@ -73,6 +73,30 @@ it('renders configured pull request placeholders only for preview deployments', 
     'build time' => ['generate_buildtime_environment_variables', false],
 ]);
 
+it('preserves ordinary braces and permits the exact token as a literal value', function (bool $literal, string $expectedTag) {
+    $value = <<<'VALUE'
+{"text":"{ } {{other}} {{ pr_id }}","template":"{{pr_id}}","dollar":"$NAME","slashes":"C:\\preview","quote":"it's"}
+VALUE;
+
+    $variable = $this->application->environment_variables_preview()->create([
+        'key' => 'PAYLOAD',
+        'value' => $value,
+        'is_preview' => true,
+        'is_literal' => $literal,
+    ]);
+
+    expect(json_decode($variable->getResolvedValueWithServer($this->application->destination->server, 42), true, flags: JSON_THROW_ON_ERROR))->toBe([
+        'text' => '{ } {{other}} {{ pr_id }}',
+        'template' => $expectedTag,
+        'dollar' => '$NAME',
+        'slashes' => 'C:\\preview',
+        'quote' => "it's",
+    ])->and($variable->fresh()->value)->toBe($value);
+})->with([
+    'interpolated' => [false, '42'],
+    'literal' => [true, '{{pr_id}}'],
+]);
+
 it('redacts the rendered preview value as well as the template from deployment logs', function () {
     $this->application->environment_variables_preview()->create([
         'key' => 'DATABASE_URL',
