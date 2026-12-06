@@ -2584,7 +2584,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
      */
     private function resolve_environment_variable_raw(EnvironmentVariable $env): string
     {
-        $value = $env->get_real_environment_variables_with_server($env->value, $this->application, $this->mainServer);
+        $value = $env->get_real_environment_variables_with_server($env->valueForDeployment($this->pull_request_id ?? 0), $this->application, $this->mainServer);
 
         if ($env->is_literal && ! $this->has_secret_manager_source()) {
             return $value ?? '';
@@ -2618,7 +2618,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
     private function resolve_environment_variable(EnvironmentVariable $env): ?string
     {
         if (! $this->uses_remote_secret_references($env)) {
-            return $env->getResolvedValueWithServer($this->mainServer);
+            return $env->getResolvedValueWithServer($this->mainServer, $this->pull_request_id ?? 0);
         }
 
         return $this->format_remote_secret_value($this->resolve_environment_variable_raw($env));
@@ -2792,7 +2792,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         $resolvedValue = (string) $environmentVariable->get_real_environment_variables_with_server(
-            $environmentVariable->value,
+            $environmentVariable->valueForDeployment($this->pull_request_id ?? 0),
             $this->application,
             $this->mainServer,
         );
@@ -3118,7 +3118,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
                     continue;
                 }
 
-                $resolvedValue = $env->getResolvedValueWithServer($this->mainServer);
+                $resolvedValue = $env->getResolvedValueWithServer($this->mainServer, $this->pull_request_id ?? 0);
                 // For literal/multiline vars, real_value includes quotes that we need to remove
                 if ($env->is_literal || $env->is_multiline) {
                     // Strip outer quotes from real_value and apply proper bash escaping
@@ -3181,7 +3181,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
                     continue;
                 }
 
-                $resolvedValue = $env->getResolvedValueWithServer($this->mainServer);
+                $resolvedValue = $env->getResolvedValueWithServer($this->mainServer, $this->pull_request_id ?? 0);
                 // For literal/multiline vars, real_value includes quotes that we need to remove
                 if ($env->is_literal || $env->is_multiline) {
                     // Strip outer quotes from real_value and apply proper bash escaping
@@ -4971,7 +4971,7 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
             }
         } else {
             foreach ($this->application->nixpacks_environment_variables_preview()->whereNotIn('id', $this->previewVariableIdsWithProductionValues())->get() as $env) {
-                $resolvedValue = $env->getResolvedValueWithServer($this->mainServer);
+                $resolvedValue = $env->getResolvedValueWithServer($this->mainServer, $this->pull_request_id ?? 0);
                 if (! is_null($resolvedValue) && $resolvedValue !== '') {
                     $value = ($env->is_literal || $env->is_multiline) ? trim($resolvedValue, "'") : $resolvedValue;
                     $this->env_nixpacks_args->push('--env '.escapeShellValue("{$env->key}={$value}"));
@@ -5026,7 +5026,9 @@ class ApplicationDeploymentJob implements ShouldBeEncrypted, ShouldQueue
             return $resolved === '' ? null : $resolved;
         }
 
-        $resolvedValue = $environmentVariable->getResolvedValueWithServer($this->mainServer);
+        $resolvedValue = $this->pull_request_id === 0
+            ? $environmentVariable->getResolvedValueWithServer($this->mainServer)
+            : $environmentVariable->getResolvedValueWithServer($this->mainServer, $this->pull_request_id);
         if (is_null($resolvedValue) || $resolvedValue === '') {
             return null;
         }
@@ -5602,7 +5604,7 @@ COPY ./nginx.conf /etc/nginx/conf.d/default.conf");
 
                 $resolvedValue = $this->uses_remote_secret_references($env)
                     ? $this->resolve_environment_variable_raw($env)
-                    : $env->getResolvedValueWithServer($this->mainServer);
+                    : $env->getResolvedValueWithServer($this->mainServer, $this->pull_request_id ?? 0);
                 if (! is_null($resolvedValue)) {
                     $this->env_args->put($env->key, $resolvedValue);
                 }
@@ -5626,7 +5628,7 @@ COPY ./nginx.conf /etc/nginx/conf.d/default.conf");
 
                 $resolvedValue = $this->uses_remote_secret_references($env)
                     ? $this->resolve_environment_variable_raw($env)
-                    : $env->getResolvedValueWithServer($this->mainServer);
+                    : $env->getResolvedValueWithServer($this->mainServer, $this->pull_request_id ?? 0);
                 if (! is_null($resolvedValue)) {
                     $this->env_args->put($env->key, $resolvedValue);
                 }

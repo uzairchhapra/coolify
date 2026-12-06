@@ -411,7 +411,7 @@ class EnvironmentVariable extends BaseModel
      * @param  Collection<int, SharedEnvironmentVariable>|null  $sharedVariables
      * @param  (Closure(SharedEnvironmentVariable): bool)|null  $canReveal
      */
-    private function resolveRealValue(bool $revealLockedSharedVariables = true, bool $escapeLegacyValue = true, ?Collection $sharedVariables = null, ?Closure $canReveal = null): ?string
+    private function resolveRealValue(bool $revealLockedSharedVariables = true, bool $escapeLegacyValue = true, ?Collection $sharedVariables = null, ?Closure $canReveal = null, int $pullRequestId = 0): ?string
     {
         if (! $this->relationLoaded('resourceable')) {
             $this->load('resourceable');
@@ -432,7 +432,7 @@ class EnvironmentVariable extends BaseModel
             $resource->load('destination.server');
         }
 
-        $value = $this->get_real_environment_variables_internal($this->value, $resource, null, $revealLockedSharedVariables, $sharedVariables, $canReveal);
+        $value = $this->get_real_environment_variables_internal($this->valueForDeployment($pullRequestId), $resource, null, $revealLockedSharedVariables, $sharedVariables, $canReveal);
 
         if ($value === null || ! $escapeLegacyValue || ! $this->uses_legacy_escaping) {
             return $value;
@@ -509,7 +509,17 @@ class EnvironmentVariable extends BaseModel
         return $this->get_real_environment_variables_internal($environment_variable, $resource, $server, $revealLockedSharedVariables, canReveal: $canReveal);
     }
 
-    public function getResolvedValueWithServer($server = null)
+    public function valueForDeployment(int $pullRequestId): ?string
+    {
+        $value = $this->value;
+        if ($pullRequestId <= 0 || ! $this->is_preview || $this->is_literal || $value === null) {
+            return $value;
+        }
+
+        return str_replace('{{pr_id}}', (string) $pullRequestId, $value);
+    }
+
+    public function getResolvedValueWithServer($server = null, int $pullRequestId = 0)
     {
         if (! $this->relationLoaded('resourceable')) {
             $this->load('resourceable');
@@ -530,7 +540,7 @@ class EnvironmentVariable extends BaseModel
             $resource->load('destination.server');
         }
 
-        $real_value = $this->get_real_environment_variables_internal($this->value, $resource, $server);
+        $real_value = $this->get_real_environment_variables_internal($this->valueForDeployment($pullRequestId), $resource, $server);
 
         // Skip escaping for valid JSON objects/arrays to prevent quote corruption (see #6160)
         if (json_validate($real_value) && (str_starts_with($real_value, '{') || str_starts_with($real_value, '['))) {
@@ -550,7 +560,7 @@ class EnvironmentVariable extends BaseModel
     /**
      * @param  Collection<int, SharedEnvironmentVariable>|null  $sharedVariables  Preloaded shared variables, to avoid one query per reference.
      */
-    public function logRedactionValues(?Collection $sharedVariables = null): array
+    public function logRedactionValues(?Collection $sharedVariables = null, int $pullRequestId = 0): array
     {
         $resolvedValue = $this->resolveRealValue(escapeLegacyValue: false, sharedVariables: $sharedVariables);
         if (! is_string($resolvedValue) || $resolvedValue === '') {
@@ -560,6 +570,9 @@ class EnvironmentVariable extends BaseModel
         // Build-time paths still write the old escaped form, so redact both forms.
         $value = $this->legacyEscapedValue($resolvedValue);
         $values = [$value, $resolvedValue];
+        if ($this->valueForDeployment($pullRequestId) !== $this->value) {
+            $values = array_merge($values, $this->logRedactionValuesForDeployment($sharedVariables, $pullRequestId));
+        }
         if ($this->is_multiline || $this->is_literal) {
             $unquoted = str_starts_with($value, "'") && str_ends_with($value, "'")
                 ? substr($value, 1, -1)
@@ -568,6 +581,16 @@ class EnvironmentVariable extends BaseModel
         }
 
         return array_values(array_unique(array_filter($values, static fn (string $item): bool => $item !== '')));
+    }
+
+    private function logRedactionValuesForDeployment(?Collection $sharedVariables, int $pullRequestId): array
+    {
+        $value = $this->resolveRealValue(escapeLegacyValue: false, sharedVariables: $sharedVariables, pullRequestId: $pullRequestId);
+        if ($value === null || $value === '') {
+            return [];
+        }
+
+        return [$value, $this->legacyEscapedValue($value), ...self::logRedactionVariants($value, (bool) $this->is_multiline)];
     }
 
     /**
@@ -620,7 +643,7 @@ class EnvironmentVariable extends BaseModel
      *
      * @return array{known: array<int, string>, locked: array<int, string>}
      */
-    public static function logRedactionSecretsFor(Application|Service|StandalonePostgresql|StandaloneRedis|StandaloneMongodb|StandaloneMysql|StandaloneMariadb|StandaloneKeydb|StandaloneDragonfly|StandaloneClickhouse|StandaloneInfluxdb|StandaloneSqlite|null $resource, bool $includePreview = false, bool $resolveRemoteSecrets = true): array
+    public static function logRedactionSecretsFor(Application|Service|StandalonePostgresql|StandaloneRedis|StandaloneMongodb|StandaloneMysql|StandaloneMariadb|StandaloneKeydb|StandaloneDragonfly|StandaloneClickhouse|StandaloneInfluxdb|StandaloneSqlite|null $resource, bool $includePreview = false, bool $resolveRemoteSecrets = true, int $pullRequestId = 0): array
     {
         if ($resource === null) {
             return ['known' => [], 'locked' => []];
@@ -675,9 +698,9 @@ class EnvironmentVariable extends BaseModel
                 );
             }
             if ($variable->isLockedForLogs($sharedVariables)) {
-                $secrets['locked'] = array_merge($secrets['locked'], $variable->logRedactionValues($sharedVariables));
+                $secrets['locked'] = array_merge($secrets['locked'], $variable->logRedactionValues($sharedVariables, $pullRequestId));
             } elseif ($redactAllValues) {
-                $secrets['known'] = array_merge($secrets['known'], $variable->logRedactionValues($sharedVariables));
+                $secrets['known'] = array_merge($secrets['known'], $variable->logRedactionValues($sharedVariables, $pullRequestId));
             }
         }
 

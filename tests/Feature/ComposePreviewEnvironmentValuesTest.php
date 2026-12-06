@@ -89,6 +89,20 @@ it('fills empty compose values of a pull request deployment with the preview var
     ]);
 });
 
+it('renders placeholders in a configured Compose preview override but not in production or repository values', function () {
+    $this->application->environment_variables()->where('key', 'CHANGED_FOR_PREVIEW')->firstOrFail()
+        ->update(['value' => 'production-{{pr_id}}']);
+    $this->application->environment_variables_preview()->where('key', 'CHANGED_FOR_PREVIEW')->firstOrFail()
+        ->update(['value' => 'https://{{pr_id}}.{{team.TEAM_SECRET}}.example.com']);
+    $this->application->update(['docker_compose_raw' => $this->application->docker_compose_raw."\n      REPO_VALUE: 'keep-{{pr_id}}'\n"]);
+
+    expect(composePreviewEnvironmentValues($this->application)['CHANGED_FOR_PREVIEW'])->toBe('production-{{pr_id}}')
+        ->and(composePreviewEnvironmentValues($this->application, 42)['CHANGED_FOR_PREVIEW'])->toBe('https://42.team-secret-value.example.com');
+
+    $preview = $this->application->fresh()->parse(pull_request_id: 42)->toArray();
+    expect(data_get($preview, 'services.web.environment.REPO_VALUE'))->toBe('keep-{{pr_id}}');
+});
+
 it('gives a public pull request deployment no production values or shared variables from the compose file', function () {
     $this->application->settings->update(['is_preview_deployments_enabled' => true, 'is_pr_deployments_public_enabled' => true]);
 

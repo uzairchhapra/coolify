@@ -261,7 +261,11 @@ class GetLogs extends Component
     {
         $resource = $this->resource ?? $this->servicesubtype?->service;
 
-        return EnvironmentVariable::logRedactionSecretsFor($resource, includePreview: $resource instanceof Application && filled($this->pull_request));
+        $pullRequestId = $resource instanceof Application && filled($this->pull_request)
+            ? (int) str($this->pull_request)->after('Pull Request: ')->value()
+            : 0;
+
+        return EnvironmentVariable::logRedactionSecretsFor($resource, includePreview: $pullRequestId > 0, pullRequestId: $pullRequestId);
     }
 
     /**

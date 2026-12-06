@@ -2531,7 +2531,7 @@ function applicationParser(Application $resource, int $pull_request_id = 0, ?int
         if ($environment->count() > 0) {
             $environment = $environment->filter(function ($value, $key) {
                 return ! str($key)->startsWith('SERVICE_FQDN_');
-            })->map(function ($value, $key) use ($resource, $isPullRequest, $isPublicPullRequest) {
+            })->map(function ($value, $key) use ($resource, $isPullRequest, $isPublicPullRequest, $pullRequestId) {
                 $isValueFromDatabase = false;
                 // Preserve empty strings and null values with correct Docker Compose semantics:
                 // - Empty string: Variable is set to "" (e.g., HTTP_PROXY="" means "no proxy")
@@ -2553,7 +2553,7 @@ function applicationParser(Application $resource, int $pull_request_id = 0, ?int
                     }
                     // Only use database override if it exists AND has a non-empty value
                     if ($dbEnv && str($dbEnv->value)->isNotEmpty()) {
-                        $value = $dbEnv->value;
+                        $value = $dbEnv->valueForDeployment($pullRequestId);
                         $isValueFromDatabase = true;
                     }
                     // Otherwise keep empty string as-is

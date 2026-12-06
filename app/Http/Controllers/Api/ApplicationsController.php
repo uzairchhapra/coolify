@@ -3440,7 +3440,7 @@ class ApplicationsController extends Controller
         $showTimestamps = parseLogTimestampFlag($request->query('show_timestamps'));
         $logs = sanitizeLogsForExport(
             getContainerLogs($application->destination->server, $container['ID'], $lines, $showTimestamps),
-            EnvironmentVariable::logRedactionSecretsFor($application, includePreview: $pullRequestId !== null),
+            EnvironmentVariable::logRedactionSecretsFor($application, includePreview: $pullRequestId !== null, pullRequestId: $pullRequestId ?? 0),
         );
 
         return response()->json([

@@ -95,7 +95,7 @@ it('generates escaped railpack env args from resolved values and includes instal
 it('uses preview railpack environment variables for preview deployments', function () {
     $application = Mockery::mock(Application::class);
     $application->shouldReceive('getAttribute')->with('install_command')->andReturn(null);
-    $application->shouldReceive('getAttribute')->with('settings')->andReturn(new ApplicationSetting(['is_pr_deployments_public_enabled' => false]));
+    $application->shouldReceive('getAttribute')->with('settings')->andReturn(new ApplicationSetting(['is_pr_deployments_public_enabled' => false, 'use_production_values_in_previews' => true]));
 
     $previewValue = Mockery::mock(EnvironmentVariable::class)->makePartial();
     $previewValue->forceFill([
@@ -103,7 +103,7 @@ it('uses preview railpack environment variables for preview deployments', functi
         'is_literal' => false,
         'is_multiline' => false,
     ]);
-    $previewValue->shouldReceive('getResolvedValueWithServer')->once()->with(Mockery::type(Server::class))->andReturn('preview-value');
+    $previewValue->shouldReceive('getResolvedValueWithServer')->once()->with(Mockery::type(Server::class), 42)->andReturn('preview-value');
 
     $previewQuery = Mockery::mock();
     $previewQuery->shouldReceive('whereNotIn')->with('id', [])->once()->andReturnSelf();

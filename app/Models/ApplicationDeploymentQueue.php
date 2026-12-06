@@ -319,7 +319,7 @@ class ApplicationDeploymentQueue extends Model
     {
         try {
             // The deployment job registers its remote secrets with redactRemoteSecrets(), so they are not fetched again.
-            $this->logRedactionSecrets ??= EnvironmentVariable::logRedactionSecretsFor($this->application, $this->pull_request_id !== 0, resolveRemoteSecrets: false);
+            $this->logRedactionSecrets ??= EnvironmentVariable::logRedactionSecretsFor($this->application, $this->pull_request_id !== 0, resolveRemoteSecrets: false, pullRequestId: $this->pull_request_id ?? 0);
         } catch (\Throwable) {
             return REDACTED;
         }
